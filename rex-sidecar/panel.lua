@@ -2466,13 +2466,21 @@ end
 -- pcall: this runtime crashes on it.
 
 local tasks = {}
+--- Tasks started from inside another task, made at the next step.
+local queued = {}
 
---- Starts `fn` as a task, unless one named `name` is still running.
+--- Starts `fn` as a task, unless one named `name` is still running. Inside a
+--- task it's queued for the next step instead: a coroutine made inside another
+--- dies with "context canceled" once that one ends.
 local function spawn(name, fn)
-	if tasks[name] then
+	if tasks[name] or queued[name] then
 		return false
 	end
-	tasks[name] = coroutine.create(fn)
+	if coroutine.running() then
+		queued[name] = fn
+	else
+		tasks[name] = coroutine.create(fn)
+	end
 	return true
 end
 
@@ -2505,6 +2513,9 @@ end
 --- `budget` seconds (4 ms while animating at 60 Hz, 20 ms otherwise). Returns
 --- true and a table of ended task names when any finished.
 local function step_tasks(budget)
+	for name, fn in pairs(queued) do
+		tasks[name], queued[name] = coroutine.create(fn), nil
+	end
 	local ended, names = false, {}
 	local limit = budget or 0.02
 	local start = os.clock()

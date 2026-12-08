@@ -1445,6 +1445,17 @@ do
 	has(pr_tsv, "⇄\27[0m acme/shop#42", "a category's icon on each row")
 	equal(select(2, pr_tsv:gsub("\n", "")), 6, "the Search Panel: a row a PR and a row a link into it")
 	-- Background tasks: commands run without blocking, inside a task only.
+	local nested_out
+	equal(P.spawn("outer", function()
+		P.spawn("inner", function()
+			nested_out = P.run({ "/bin/echo", "nested" }).stdout
+		end)
+	end), true, "a task starts")
+	local nested_deadline = os.time() + 3
+	while not nested_out and os.time() <= nested_deadline do
+		P.step_tasks(0.02)
+	end
+	equal(nested_out, "nested\n", "a task started from a task runs after its starter ends")
 	equal(P.run({ "/bin/echo", "hi" }).stdout, "hi\n", "a command outside a task blocks")
 	local got, steps = nil, 0
 	equal(P.spawn("echo", function() got = P.run({ "/bin/sh", "-c", "sleep 0.3; echo later" }) end), true, "a task starts")

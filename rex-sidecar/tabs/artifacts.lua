@@ -163,8 +163,7 @@ end
 --- Looks up the Linear issues the tab shows, the first 10, in one request
 --- through linear.command. Each is looked up again once it's L.fresh seconds
 --- old. Without an API key, or after a failed request, it waits before trying
---- again. In a task, such as the tab's refresh, it runs there, as a task
---- started from another one fails; elsewhere it starts one.
+--- again.
 local linear_wait = 0
 local function linear_lookup(groups)
 	local now = os.time()
@@ -187,7 +186,7 @@ local function linear_lookup(groups)
 	if #keys == 0 then
 		return
 	end
-	local function fetch()
+	sidecar.spawn("linear", function()
 		local res = sidecar.run(linear.command(linear.query(keys)), 15)
 		local at = os.time()
 		if res and res.code == linear.no_key then
@@ -202,12 +201,7 @@ local function linear_lookup(groups)
 		for _, key in ipairs(keys) do
 			issues[key], looked[key] = found[key], at
 		end
-	end
-	if coroutine.running() then
-		fetch()
-	else
-		sidecar.spawn("linear", fetch)
-	end
+	end)
 end
 
 --- Reads the replies that are new, and looks up PR titles and Linear issues
