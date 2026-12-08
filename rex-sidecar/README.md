@@ -200,7 +200,36 @@ for GitLab, a PR shows its repository and number.
 a Markdown link's text, words in brackets (`SHOP-12 (Cart rounding)`), text
 after a colon or dash, or the next table cell. Without one, the title comes
 from the link's slug (`/issue/SHOP-12/cart-rounding` is "Cart rounding").
-Nothing is looked up, so an issue with neither shows its key and site.
+Without a Linear API key nothing is looked up, so an issue with neither shows
+its key and site.
+
+**Status, priority and assignee.** With a Linear API key, each issue also shows
+its state's mark in the state's colour, Linear's own title, and at the right
+its state's name, priority and assignee's initials:
+
+```text
+╭ ◆ Linear ─────────────────────────────────────────────── 3 ╮
+│ ◐ ENG-3473 Fish group metric que…  In Progress · High · CC │
+│ ○ ENG-12 Cart rounding                       Todo · Urgent │
+│ ● ENG-99 Plan export fails                            Done │
+╰────────────────────────────────────────────────────────────╯
+```
+
+In a narrow pane the state's name is left out. The first 10 issues are looked
+up in one request to `api.linear.app` while the tab is open, again after a
+minute. An issue Linear doesn't have, or that you can't see, stays as before.
+
+To set it up, make a personal API key in Linear (**Settings → Security &
+access → Personal API keys**), then store it in the Keychain; the command asks
+for the key, so it isn't left in your shell history:
+
+```sh
+security add-generic-password -s rex-sidecar-linear -a "$USER" -w
+```
+
+`$LINEAR_API_KEY`, when set, is used instead. The key reaches `curl` through a
+pipe, so it doesn't show in the process list. Without a key, the sidecar looks
+for one every 5 minutes; after a failed request, it tries again after a minute.
 
 Each reply is read once, as it arrives. All of them are read again when the agent
 changes directory or you change the link patterns.
@@ -897,6 +926,7 @@ without deleting them.
 - `mentions.lua` finds the files, images and links in the agent's replies.
   `view-collect.lua` writes them as the Search Panel's list, and `view-picker`
   shows it.
+- `linear.lua` looks up Linear issues' status, priority and assignee.
 - `view-settings` asks for the editor and edits the link patterns.
 
 ## Tests

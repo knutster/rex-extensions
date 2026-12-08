@@ -3,6 +3,7 @@
 local sidecar = ...
 local panel = sidecar.panel
 local mentions = dofile(sidecar.dir .. "mentions.lua")
+local linear = dofile(sidecar.dir .. "linear.lua")
 local width, clip = sidecar.width, sidecar.clip
 local colours = sidecar.colours
 local reset, bold, dim, red, teal = colours.reset, colours.bold, colours.dim, colours.red, colours.teal
@@ -14,6 +15,9 @@ local A = { name = "Artifacts", interval = 2 }
 local artifacts = nil
 --- A PR's link -> its title, or false when it couldn't be looked up.
 local titles = {}
+--- A Linear issue's key -> what Linear says about it (see linear.parse), or
+--- false when it has no such issue; and when each was looked up.
+local issues, looked = {}, {}
 
 --- The Artifacts tab: the Search Panel link, pinned, then a section for each
 --- category of what Claude's replies mention. `groups` comes from
@@ -21,9 +25,11 @@ local titles = {}
 
 
 --- `titles` maps a PR's link to its title, when it's known; `who` names the
---- agent, Claude by default.
-function A.artifacts_view(groups, cols, folded, focus, notice, titles, who)
+--- agent, Claude by default; `issues` maps a Linear issue's key to what Linear
+--- says about it, as linear.parse gives it.
+function A.artifacts_view(groups, cols, folded, focus, notice, titles, who, issues)
 	titles = titles or {}
+	issues = issues or {}
 	who = who or "Claude"
 	local out = sidecar.new_lines(folded, focus)
 	local link = "Search Panel"
@@ -38,9 +44,14 @@ function A.artifacts_view(groups, cols, folded, focus, notice, titles, who)
 	end
 	for _, g in ipairs(groups) do
 		local n = cols
-		local function row(label, note, target)
+		-- A `styled` note keeps its own colours and sits at the right edge.
+		local function row(label, note, target, styled)
 			if note == "" then
 				out[#out + 1] = clip(label, n)
+			elseif styled then
+				local room = math.max(1, n - width(note) - 2)
+				local cut = clip(label, room)
+				out[#out + 1] = cut .. reset .. string.rep(" ", room - width(cut) + 2) .. note
 			else
 				local room = math.max(1, n - width(note) - 2)
 				out[#out + 1] = clip(label, room) .. "  " .. dim .. note .. reset
@@ -69,11 +80,22 @@ function A.artifacts_view(groups, cols, folded, focus, notice, titles, who)
 							row("  " .. sub.sub, "", sub)
 						end
 					end
-				elseif r.title then
-					local key = mentions.issue_key(r.target) or r.label
-					row(dim .. key .. reset .. " " .. r.title, "", r)
 				else
-					row(r.label, r.note or r.kind, r)
+					local key = mentions.issue_key(r.target)
+					local info = key and issues[key]
+					if info then
+						local title = info.title or r.title
+						local label = linear.icon(info) .. " " .. dim .. key .. reset .. (title and (" " .. title) or "")
+						local note = linear.note(info)
+						if n - width(note) - 2 < 24 then
+							note = linear.note(info, true)
+						end
+						row(label, note, r, true)
+					elseif r.title then
+						row(dim .. (key or r.label) .. reset .. " " .. r.title, "", r)
+					else
+						row(r.label, r.note or r.kind, r)
+					end
 				end
 			end
 		end)
@@ -138,17 +160,70 @@ local function pr_titles(groups)
 	end
 end
 
---- Reads the replies that are new, and looks up PR titles while the tab is open.
+--- Looks up the Linear issues the tab shows, the first 10, in one request
+--- through linear.command. Each is looked up again once it's L.fresh seconds
+--- old. Without an API key, or after a failed request, it waits before trying
+--- again. In a task, such as the tab's refresh, it runs there, as a task
+--- started from another one fails; elsewhere it starts one.
+local linear_wait = 0
+local function linear_lookup(groups)
+	local now = os.time()
+	if now < linear_wait then
+		return
+	end
+	local keys = {}
+	for _, g in ipairs(groups) do
+		if g.name == "Linear" then
+			for i, r in ipairs(g.rows) do
+				local key = mentions.issue_key(r.target)
+				if i > 10 then
+					break
+				elseif key and now - (looked[key] or 0) >= linear.fresh then
+					keys[#keys + 1] = key
+				end
+			end
+		end
+	end
+	if #keys == 0 then
+		return
+	end
+	local function fetch()
+		local res = sidecar.run(linear.command(linear.query(keys)), 15)
+		local at = os.time()
+		if res and res.code == linear.no_key then
+			linear_wait = at + linear.no_key_wait
+			return
+		end
+		local found = res and res.ok and linear.parse(res.stdout, keys)
+		if not found then
+			linear_wait = at + linear.error_wait
+			return
+		end
+		for _, key in ipairs(keys) do
+			issues[key], looked[key] = found[key], at
+		end
+	end
+	if coroutine.running() then
+		fetch()
+	else
+		sidecar.spawn("linear", fetch)
+	end
+end
+
+--- Reads the replies that are new, and looks up PR titles and Linear issues
+--- while the tab is open.
 function A.refresh()
 	refresh_artifacts()
 	if panel.tab == A.name then
 		pr_titles(artifacts.groups)
+		linear_lookup(artifacts.groups)
 	end
 end
 
 function A.activate()
 	if artifacts then
 		pr_titles(artifacts.groups)
+		linear_lookup(artifacts.groups)
 	end
 end
 
@@ -163,7 +238,7 @@ function A.view(cols)
 		return { lines = { dim .. "No " .. sidecar.agent_name() .. " session found for this pane." .. reset }, pinned = {} }
 	end
 	local a = artifacts or { groups = {} }
-	return A.artifacts_view(a.groups, cols, panel.folded, panel.focus[A.name], panel.notice, titles, sidecar.agent_name())
+	return A.artifacts_view(a.groups, cols, panel.folded, panel.focus[A.name], panel.notice, titles, sidecar.agent_name(), issues)
 end
 
 --- What a click on a row does: the Search Panel's Enter. A link opens in the

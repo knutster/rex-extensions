@@ -1395,6 +1395,51 @@ do
 	local issue_groups = V.group({ { { kind = "link", label = "SHOP-12", target = "https://linear.app/a/issue/SHOP-12" } }, issue_rows })
 	equal(issue_groups[1].rows[1].title, "Cart rounding", "an older reply's title fills a newer mention's")
 	has(plain(A.artifacts_view(issue_groups, 60, {}).lines), "SHOP-12 Cart rounding", "the key, then the title")
+	-- Linear: status, priority and assignee, from one request.
+	local Lin = dofile(dir .. "linear.lua")
+	local body = rex.json.decode(Lin.query({ "ENG-12", "ENG-99", "OPS-3", 'X") { id } #' }))
+	has(body.query, '{ and: [{ team: { key: { eq: "ENG" } } }, { number: { in: [12, 99] } }] }', "a team's numbers together")
+	has(body.query, '{ and: [{ team: { key: { eq: "OPS" } } }, { number: { in: [3] } }] }', "each team on its own")
+	has(body.query, "issues(first: 4,", "room for every key")
+	hasnt(body.query, "X\")", "a key that isn't one left out")
+	local cmd = Lin.command("{}")
+	equal(cmd[1] .. " " .. cmd[5] .. " " .. cmd[6], "/bin/sh {} rex-sidecar-linear", "the body and the Keychain item as arguments")
+	hasnt(table.concat(cmd, " "), "Authorization: lin_", "no key in the command")
+	local reply = rex.json.encode({ data = { issues = { nodes = {
+		{ identifier = "ENG-12", title = "Cart rounding off by a cent", priority = 2,
+			state = { name = "In Progress", type = "started", color = "#f2c94c" },
+			assignee = { name = "Conrad Christensen", displayName = "conrad.christensen" } },
+	} } } })
+	local found = Lin.parse(reply, { "ENG-12", "ENG-99" })
+	equal(found["ENG-12"].state .. "|" .. found["ENG-12"].priority .. "|" .. found["ENG-12"].assignee, "In Progress|2|Conrad Christensen", "an issue's state, priority and assignee")
+	equal(found["ENG-99"], false, "an issue Linear doesn't have")
+	local none, why = Lin.parse('{"errors":[{"message":"Authentication required"}],"data":null}', { "ENG-12" })
+	equal(none, nil, "a failed request")
+	equal(why, "Linear: Authentication required", "says why")
+	equal(Lin.parse("<html>", { "ENG-12" }), nil, "not JSON")
+	equal(Lin.initials("Conrad Christensen"), "CC", "initials of a name")
+	equal(Lin.initials("conrad.christensen"), "CC", "of a display name")
+	equal(Lin.initials("Cher"), "C", "of one word")
+	equal(plain({ Lin.note(found["ENG-12"]) }), "In Progress · High · CC", "the note")
+	equal(plain({ Lin.note(found["ENG-12"], true) }), "High · CC", "the short note")
+	equal(plain({ Lin.note({ state = "Todo", priority = 0 }) }), "Todo", "no priority and no assignee")
+	has(Lin.icon(found["ENG-12"]), "\27[38;2;242;201;76m◐", "the state's mark in its colour")
+	local lin_groups = V.group({ {
+		{ kind = "link", label = "ENG-12", target = "https://linear.app/b/issue/ENG-12", title = "Cart rounding" },
+		{ kind = "link", label = "ENG-99", target = "https://linear.app/b/issue/ENG-99", note = "linear.app" },
+	} })
+	local lin_lines = A.artifacts_view(lin_groups, 70, {}, nil, nil, {}, nil, found).lines
+	local lin_text = plain(lin_lines)
+	has(lin_text, "◐ ENG-12 Cart rounding off by a cent", "Linear's title over the reply's")
+	has(lin_text, "In Progress · High · CC │", "the note at the right edge")
+	has(lin_text, "ENG-99  linear.app", "an issue Linear doesn't have, as before")
+	for _, l in ipairs(lin_lines) do
+		if l:find("ENG-12", 1, true) then
+			equal(P.width(l), P.width(lin_lines[1]), "the row fills the box")
+		end
+	end
+	has(plain(A.artifacts_view(lin_groups, 44, {}, nil, nil, {}, nil, found).lines), "High · CC │", "a narrow box drops the state's name")
+	hasnt(plain(A.artifacts_view(lin_groups, 44, {}, nil, nil, {}, nil, found).lines), "In Progress", "all of it")
 	local pr_tsv = V.tsv(pr_groups)
 	has(pr_tsv, "acme/shop#42 # 123", "a comment in the Search Panel")
 	has(pr_tsv, "⇄\27[0m acme/shop#42", "a category's icon on each row")
