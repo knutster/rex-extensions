@@ -271,7 +271,7 @@ local function matches(text, pattern)
 			break
 		end
 		if e >= s then
-			local found = text:sub(s, e):gsub("^[%s%(%[{\"'<]+", ""):gsub("%s+$", "")
+			local found = text:sub(s, e):gsub("^[%s%(%[{\"'<`*_]+", ""):gsub("[`*_%s]+$", "")
 			out[#out + 1] = { text = found, value = type(capture) == "string" and capture or found }
 		end
 		init = math.max(e, s) + 1

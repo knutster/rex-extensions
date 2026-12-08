@@ -1245,6 +1245,8 @@ do
 	equal(keyed["https://j.example/browse/TF-12"], "TF-12", "a key at the start, with a clean label")
 	equal(keyed["https://j.example/browse/TF-3"], "TF-3", "a key in brackets")
 	equal(keyed["https://j.example/browse/TF-8"], nil, "not inside a word")
+	local marked = V.find({ "Done: `TF-4` and **TF-5**" }, "/r", jira, kind)
+	equal(marked[1].label .. " " .. marked[2].label, "TF-4 TF-5", "Markdown marks around a key left out of its label")
 	equal(keyed["https://g.example/pull/5"], "#5", "a bare number")
 	equal(keyed["https://g.example/pull/6"], nil, "not after a repository name")
 
