@@ -143,7 +143,7 @@ rex.action({
 	title = "Rex View: Search Panel",
 	description = "Lists the files, images and links in all of Claude's replies, to view, edit or open.",
 	category = "Claude Code",
-	keywords = "rex view open file image link url pr jira editor picker",
+	keywords = "rex view open file image link url pr linear editor picker",
 	run = function(ctx)
 		local window = current_window(ctx)
 		local block = tab_claude(ctx, window)
@@ -167,7 +167,7 @@ rex.action({
 rex.action({
 	name = "rex_sidecar_view_patterns",
 	title = "Rex View: Edit Link Patterns",
-	description = "Adds, edits and deletes the patterns that turn text such as Jira keys or PR numbers into links.",
+	description = "Adds, edits and deletes the patterns that turn text such as Linear keys or PR numbers into links.",
 	category = "Claude Code",
 	run = function(ctx)
 		local window = current_window(ctx)

@@ -14,14 +14,14 @@ local documents = {
 local max_total = 1000
 
 --- The Artifacts tab's categories, in the order it shows them.
-M.categories = { "Documents", "PRs", "Jira", "URLs", "Other" }
+M.categories = { "Documents", "PRs", "Linear", "URLs", "Other" }
 
 --- Each category's icon and colour, shared by the Artifacts tab and the Search
 --- Panel.
 M.styles = {
 	Documents = { icon = "▤", colour = "\27[38;5;221m" },
 	PRs = { icon = "⇄", colour = "\27[38;5;147m" },
-	Jira = { icon = "◆", colour = "\27[38;5;75m" },
+	Linear = { icon = "◆", colour = "\27[38;5;75m" },
 	URLs = { icon = "↗", colour = "\27[38;5;80m" },
 	Other = { icon = "▫", colour = "\27[38;5;245m" },
 }
@@ -288,13 +288,35 @@ local function tidy(title)
 	return title
 end
 
---- A Jira issue's title as a reply wrote it next to its key: a Markdown link's
---- text, the words in brackets after the key, after a colon or dash, or in the
---- next table cell. Nil when the reply gives none.
-function M.jira_title(text, key)
+--- A Linear issue link's key, such as "BIO-12", and the slug after it, if any:
+--- https://linear.app/<workspace>/issue/BIO-12/fix-cart-rounding. Nil for other
+--- links.
+function M.issue_key(url)
+	local key, rest = tostring(url or ""):match("^https?://linear%.app/[^/]+/issue/(%u[%u%d]*%-%d+)(.*)$")
+	if not key then
+		return nil
+	end
+	return key, rest:match("^/([%w%-]+)")
+end
+
+--- A Linear issue's title from its link's slug, which Linear makes from the
+--- title: "fix-cart-rounding" is "Fix cart rounding". Nil without a slug.
+function M.slug_title(url)
+	local _, slug = M.issue_key(url)
+	if not slug or slug == "" then
+		return nil
+	end
+	local t = slug:gsub("%-+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+	return t ~= "" and (t:sub(1, 1):upper() .. t:sub(2)) or nil
+end
+
+--- A Linear issue's title as a reply wrote it next to its key: a Markdown
+--- link's text, the words in brackets after the key, after a colon or dash, or
+--- in the next table cell. Nil when the reply gives none.
+function M.issue_title(text, key)
 	local k = key:gsub("%-", "%%-")
 	for label, url in text:gmatch("%[([^%]\n]+)%]%(([^%)%s]+)%)") do
-		if url:find("/browse/" .. key, 1, true) then
+		if M.issue_key(url) == key then
 			local t = tidy(label:gsub(k, ""))
 			if t then
 				return t
@@ -318,6 +340,13 @@ function M.jira_title(text, key)
 			end
 		end
 	end
+end
+
+--- What makes a row the same as another: a Linear issue is one row whatever
+--- link or key named it; anything else is its target and line.
+local function same_key(row)
+	local issue = row.kind == "link" and M.issue_key(row.target)
+	return issue and ("issue\0" .. issue) or (row.target .. "\0" .. (row.line or ""))
 end
 
 --- The rows for the picker, from the newest turn to the oldest. `rules` comes
@@ -350,17 +379,19 @@ function M.find(turns, cwd, rules, kind)
 			end
 		end
 		local function titled(row)
-			local key = row.target:match("/browse/(%u[%u%d]*%-%d+)")
-			row.title = key and M.jira_title(text, key) or nil
+			local key = M.issue_key(row.target)
+			row.title = key and (M.issue_title(text, key) or M.slug_title(row.target)) or nil
 			return row
 		end
 		for _, url in ipairs(urls(text)) do
-			add(titled({ kind = "link", label = url:gsub("^https?://", ""), target = url }), url)
+			local row = titled({ kind = "link", label = url:gsub("^https?://", ""), target = url })
+			add(row, same_key(row))
 		end
 		for _, rule in ipairs(rules) do
 			for _, m in ipairs(matches(text, rule.pattern)) do
 				local link = rule.basis .. m.value
-				add(titled({ kind = "link", label = m.text, target = link, note = rule.basis:match("^https?://([^/]+)") }), link)
+				local row = titled({ kind = "link", label = m.text, target = link, note = rule.basis:match("^https?://([^/]+)") })
+				add(row, same_key(row))
 			end
 		end
 	end
@@ -373,8 +404,8 @@ function M.category(row)
 	if row.kind == "link" then
 		if target:find("/pull/%d+") or target:find("/merge_requests/%d+") then
 			return "PRs"
-		elseif target:find("/browse/%u[%u%d]*%-%d+") then
-			return "Jira"
+		elseif M.issue_key(target) then
+			return "Linear"
 		end
 		return "URLs"
 	end
@@ -448,7 +479,7 @@ function M.group(lists)
 	local by, seen, total = {}, {}, 0
 	for _, rows in ipairs(lists) do
 		for _, r in ipairs(rows) do
-			local key = r.target .. "\0" .. (r.line or "")
+			local key = same_key(r)
 			if seen[key] and not seen[key].title then
 				seen[key].title = r.title
 			end

@@ -1,4 +1,4 @@
--- The Artifacts tab: the documents, PRs, Jira issues and links that Claude's
+-- The Artifacts tab: the documents, PRs, Linear issues and links that Claude's
 -- replies mention. Loaded as a tab plugin; see the README.
 local sidecar = ...
 local panel = sidecar.panel
@@ -70,7 +70,7 @@ function A.artifacts_view(groups, cols, folded, focus, notice, titles, who)
 						end
 					end
 				elseif r.title then
-					local key = r.target:match("/browse/(%u[%u%d]*%-%d+)") or r.label
+					local key = mentions.issue_key(r.target) or r.label
 					row(dim .. key .. reset .. " " .. r.title, "", r)
 				else
 					row(r.label, r.note or r.kind, r)

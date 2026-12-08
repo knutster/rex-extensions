@@ -10,7 +10,7 @@ pane opens by itself.
   check, subagents on a timeline, running shells, open questions and a log.
 - **Dashboard**: every coding agent in Rex on one screen, the ones that need
   you first. `Cmd+Ctrl+Alt+Shift+D` opens it full size.
-- **Artifacts**: every doc, PR, Jira issue and link the agent mentioned,
+- **Artifacts**: every doc, PR, Linear issue and link the agent mentioned,
   titled and one click away. The Search Panel finds the rest.
 - **Tasks** and **Reminders**: the day's work from Google Tasks or
   Apple Reminders. The agent can report a task done, and you confirm it.
@@ -169,7 +169,7 @@ calls doesn't count. **Search Panel**, pinned at the top, opens the
 | --- | --- |
 | **Documents** | Files that exist with `md`, `txt`, `pdf`, `html`, `csv`, `rtf`, `doc`, `docx`, `xlsx`, `pptx` or `svg`, and images |
 | **PRs** | Links to a GitHub pull request (`/pull/12`) or a GitLab merge request (`/merge_requests/12`) |
-| **Jira** | Links to a Jira issue (`/browse/KEY-12`) |
+| **Linear** | Links to a Linear issue (`linear.app/<workspace>/issue/KEY-12`) |
 | **URLs** | Other `http` and `https` links |
 | **Other** | Other files that exist, such as source code, with an optional `:line` |
 
@@ -183,9 +183,11 @@ when it's installed, code at its line with `bat`. A link opens in your browser.
 - Each section shows its newest 10 rows. A last row says how many more there
   are and opens the Search Panel.
 - Something mentioned twice is listed once, where it was mentioned last.
+- A Linear issue is listed once, whether a reply linked it or only named its
+  key.
 - At most 1,000 rows are kept. The tab's count counts a PR once.
 - [Link patterns](#link-patterns) turn text such as `SHOP-12` or `#12` into
-  Jira and PR links.
+  Linear and PR links.
 
 **PRs** get one row each: the number in grey, then the title. A PR mentioned
 through several links, such as its page, a comment and its files, lists them
@@ -194,10 +196,11 @@ under it: a comment as `# 123`, other links by their last part, such as
 [gh](https://cli.github.com), up to 4 at a time, once each. Without `gh`, and
 for GitLab, a PR shows its repository and number.
 
-**Jira issues** show their key in grey, then their title as a reply wrote it:
+**Linear issues** show their key in grey, then their title as a reply wrote it:
 a Markdown link's text, words in brackets (`SHOP-12 (Cart rounding)`), text
-after a colon or dash, or the next table cell. Nothing is looked up, so an
-issue without a title in any reply shows its key and site.
+after a colon or dash, or the next table cell. Without one, the title comes
+from the link's slug (`/issue/SHOP-12/cart-rounding` is "Cart rounding").
+Nothing is looked up, so an issue with neither shows its key and site.
 
 Each reply is read once, as it arrives. All of them are read again when the agent
 changes directory or you change the link patterns.
@@ -290,7 +293,7 @@ before.
 
 ### Link patterns
 
-A link pattern turns text in a reply into a link, such as a Jira key or a pull
+A link pattern turns text in a reply into a link, such as a Linear key or a pull
 request number. There are none until you add some.
 
 **Rex View: Edit Link Patterns** lists them by folder. `Enter` edits one,
@@ -303,7 +306,7 @@ the match is added to.
 {
   "link_patterns": {
     "/": {
-      "%W(%u+%-%d+)": "https://acme.atlassian.net/browse/"
+      "%W(%u+%-%d+)": "https://linear.app/acme/issue/"
     },
     "/Users/you/Sites/acme": {
       "%W#(%d+)": "https://github.com/acme/web/pull/",
@@ -311,7 +314,7 @@ the match is added to.
       "web!(%d+)": "https://gitlab.com/acme/web/-/merge_requests/"
     },
     "/Users/you/Sites/acme/mobile": {
-      "%W(%u+%-%d+)": "https://acme-mobile.atlassian.net/browse/"
+      "%W(%u+%-%d+)": "https://linear.app/acme-mobile/issue/"
     }
   }
 }
@@ -323,8 +326,8 @@ the agent's folder, its parent, and so on up to `/`. If two folders set the same
 pattern, the nearer one wins. Folders match whole path parts, so `acme` doesn't
 cover `acme-old`.
 
-With the example: `PROJ-12` opens `https://acme-mobile.atlassian.net/browse/PROJ-12`
-under `acme/mobile`, and `https://acme.atlassian.net/browse/PROJ-12`
+With the example: `PROJ-12` opens `https://linear.app/acme-mobile/issue/PROJ-12`
+under `acme/mobile`, and `https://linear.app/acme/issue/PROJ-12`
 everywhere else. `acme/web#45` and `#45` open a pull request only under `acme`.
 
 **Writing a pattern.**
